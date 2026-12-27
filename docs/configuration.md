@@ -84,6 +84,9 @@ Set `set_height_entity` to a `number` entity that drives the desk to a value
   above it.
 - **Tap** anywhere on the bar to send the desk there, or **drag** the handle for
   fine control — the value previews as you drag and commits on release.
+- The bar shows the target until the desk arrives, or you tap **stop**, a preset
+  or up/down. If your cover reports `opening`/`closing`, it also returns to the
+  live height as soon as the desk stops.
 - Targets are clamped to your configured **`min_height`…`max_height`**, so the
   bar can never command a height outside that range.
 

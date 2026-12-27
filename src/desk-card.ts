@@ -23,8 +23,9 @@ export class DeskCard extends LitElement {
   @state() private _alarm = false;
   @state() private _minH = DEFAULTS.min_height;
   @state() private _maxH = DEFAULTS.max_height;
-  // Target height while dragging the position bar (and until the desk arrives).
-  // null = show the live sensor height. See _shownHeight.
+  // Target height while dragging the position bar, and until the desk arrives,
+  // stops or gets another command. null = show the live sensor height. See
+  // _shownHeight.
   @state() private _dragValue: number | null = null;
   private _dragging = false;
   // Digest of each preset entity's state, name and icon — read straight off _hass
@@ -69,7 +70,11 @@ export class DeskCard extends LitElement {
     const st = cover?.state;
     const opening = st === 'opening' || cover?.attributes?.opening;
     const closing = st === 'closing' || cover?.attributes?.closing;
+    const prevDir = this._dir;
     this._dir = opening ? 'up' : closing ? 'down' : 'none';
+    // The desk came to rest: show where it really is, even if it missed the target.
+    // Covers that don't report motion never get here and rely on the check above.
+    if (prevDir !== 'none' && this._dir === 'none' && !this._dragging) this._dragValue = null;
 
     this._childLock = c.child_lock_entity ? hass.states?.[c.child_lock_entity]?.state === 'on' : false;
     this._alarm = c.alarm_entity ? hass.states?.[c.alarm_entity]?.state === 'on' : false;
@@ -327,6 +332,7 @@ export class DeskCard extends LitElement {
 
   private _onPreset(p: Preset): void {
     if (this._childLock) return;
+    this._dragValue = null; // the preset replaces the bar target
     fireEntity(this._hass, p.entity);
   }
 
@@ -349,6 +355,7 @@ export class DeskCard extends LitElement {
   private _startMove(dir: 'up' | 'down'): void {
     if (this._childLock) return;
     this._held = dir; // latch the highlight; cleared by stop (or release in hold mode)
+    this._dragValue = null; // the manual move replaces the bar target
     moveCover(this._hass, this._config!.cover_entity, dir);
   }
 
@@ -358,6 +365,7 @@ export class DeskCard extends LitElement {
 
   private _stop(): void {
     this._held = 'none';
+    this._dragValue = null; // halted short of the bar target
     moveCover(this._hass, this._config!.cover_entity, 'stop');
   }
 
@@ -388,7 +396,7 @@ export class DeskCard extends LitElement {
   private _onBarUp = (): void => {
     if (!this._dragging) return;
     this._dragging = false;
-    // Commit the target; _dragValue stays as the preview until the desk arrives.
+    // Commit the target; _dragValue stays as the preview until the desk arrives or stops.
     if (this._dragValue !== null) setNumber(this._hass, this._config!.set_height_entity!, this._dragValue);
   };
 
