@@ -15,9 +15,10 @@ export class DeskCard extends LitElement {
   // report opening/closing state).
   @state() private _dir: 'up' | 'down' | 'none' = 'none';
   // Direction the user last commanded via the up/down buttons. Latched until
-  // they press stop, so the arrow stays highlighted the whole time the desk is
-  // moving — a reliable "press stop to halt" cue even when the cover doesn't
-  // report motion. Takes precedence over _dir (see _activeDir).
+  // they press stop or the cover reports the end of the movement, so the arrow
+  // stays highlighted the whole time the desk is moving — a reliable "press stop
+  // to halt" cue even when the cover doesn't report motion. Takes precedence
+  // over _dir (see _activeDir).
   @state() private _held: 'up' | 'down' | 'none' = 'none';
   @state() private _childLock = false;
   @state() private _alarm = false;
@@ -75,6 +76,9 @@ export class DeskCard extends LitElement {
     // The desk came to rest: show where it really is, even if it missed the target.
     // Covers that don't report motion never get here and rely on the check above.
     if (prevDir !== 'none' && this._dir === 'none' && !this._dragging) this._dragValue = null;
+    // Same for the latched arrow, also when the cover reports the other direction.
+    // Hold mode keeps it: releasing the button must still send stop.
+    if (prevDir !== 'none' && this._dir !== prevDir && !c.hold_to_move) this._held = 'none';
 
     this._childLock = c.child_lock_entity ? hass.states?.[c.child_lock_entity]?.state === 'on' : false;
     this._alarm = c.alarm_entity ? hass.states?.[c.alarm_entity]?.state === 'on' : false;
@@ -135,7 +139,8 @@ export class DeskCard extends LitElement {
   }
 
   // Effective movement direction: the user's latched command wins over the
-  // cover's reported state, so the highlight persists until stop is pressed.
+  // cover's reported state, so the highlight persists until stop is pressed or
+  // the cover reports the end of the movement.
   private get _activeDir(): 'up' | 'down' | 'none' {
     return this._held !== 'none' ? this._held : this._dir;
   }
@@ -354,7 +359,7 @@ export class DeskCard extends LitElement {
 
   private _startMove(dir: 'up' | 'down'): void {
     if (this._childLock) return;
-    this._held = dir; // latch the highlight; cleared by stop (or release in hold mode)
+    this._held = dir; // latch the highlight; see _held for when it is cleared
     this._dragValue = null; // the manual move replaces the bar target
     moveCover(this._hass, this._config!.cover_entity, dir);
   }

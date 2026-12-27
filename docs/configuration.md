@@ -13,7 +13,7 @@ unit (see [Units](#units)).
 | `height_sensor` | entity | ✓ | — | Numeric sensor reporting current height. Its unit drives the gauge and every height the card shows. |
 | `cover_entity` | entity | ✓ | — | A `cover` entity. Raise = `open_cover`, lower = `close_cover`, stop = `stop_cover`. |
 | `set_height_entity` | entity | | — | A `number` entity that sets the desk height. When present, the position bar becomes draggable — tap or drag it to send the desk to a height (`number.set_value`). See [Setting height from the bar](#setting-height-from-the-bar). |
-| `hold_to_move` | boolean | | `false` | How the up/down buttons behave. `false` (default): tap to start moving — the arrow stays highlighted and the desk keeps going until you tap **stop**. `true`: press and hold to move; releasing stops the desk (for covers that move only while actively commanded). |
+| `hold_to_move` | boolean | | `false` | How the up/down buttons behave. `false` (default): tap to start moving — the arrow stays highlighted and the desk keeps going until you tap **stop**. If your cover reports `opening`/`closing`, the highlight also clears when the desk stops by itself. `true`: press and hold to move; releasing stops the desk (for covers that move only while actively commanded). |
 | `presets` | list | ✓ | — | 1–4 presets. Each is `{ entity, height? }`. See [Presets](#presets). |
 | `title` | string | | `Standing Desk` | Card header title. |
 | `min_height` | number | | `60` | Bottom of the gauge range, in the height sensor's unit. |
