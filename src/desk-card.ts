@@ -15,16 +15,18 @@ export class DeskCard extends LitElement {
   // report opening/closing state).
   @state() private _dir: 'up' | 'down' | 'none' = 'none';
   // Direction the user last commanded via the up/down buttons. Latched until
-  // they press stop, so the arrow stays highlighted the whole time the desk is
-  // moving — a reliable "press stop to halt" cue even when the cover doesn't
-  // report motion. Takes precedence over _dir (see _activeDir).
+  // they press stop or the cover reports the end of the movement, so the arrow
+  // stays highlighted the whole time the desk is moving — a reliable "press stop
+  // to halt" cue even when the cover doesn't report motion. Takes precedence
+  // over _dir (see _activeDir).
   @state() private _held: 'up' | 'down' | 'none' = 'none';
   @state() private _childLock = false;
   @state() private _alarm = false;
   @state() private _minH = DEFAULTS.min_height;
   @state() private _maxH = DEFAULTS.max_height;
-  // Target height while dragging the position bar (and until the desk arrives).
-  // null = show the live sensor height. See _shownHeight.
+  // Target height while dragging the position bar, and until the desk arrives,
+  // stops or gets another command. null = show the live sensor height. See
+  // _shownHeight.
   @state() private _dragValue: number | null = null;
   private _dragging = false;
   // Digest of each preset entity's state, name and icon — read straight off _hass
@@ -69,7 +71,14 @@ export class DeskCard extends LitElement {
     const st = cover?.state;
     const opening = st === 'opening' || cover?.attributes?.opening;
     const closing = st === 'closing' || cover?.attributes?.closing;
+    const prevDir = this._dir;
     this._dir = opening ? 'up' : closing ? 'down' : 'none';
+    // The desk came to rest: show where it really is, even if it missed the target.
+    // Covers that don't report motion never get here and rely on the check above.
+    if (prevDir !== 'none' && this._dir === 'none' && !this._dragging) this._dragValue = null;
+    // Same for the latched arrow, also when the cover reports the other direction.
+    // Hold mode keeps it: releasing the button must still send stop.
+    if (prevDir !== 'none' && this._dir !== prevDir && !c.hold_to_move) this._held = 'none';
 
     this._childLock = c.child_lock_entity ? hass.states?.[c.child_lock_entity]?.state === 'on' : false;
     this._alarm = c.alarm_entity ? hass.states?.[c.alarm_entity]?.state === 'on' : false;
@@ -130,7 +139,8 @@ export class DeskCard extends LitElement {
   }
 
   // Effective movement direction: the user's latched command wins over the
-  // cover's reported state, so the highlight persists until stop is pressed.
+  // cover's reported state, so the highlight persists until stop is pressed or
+  // the cover reports the end of the movement.
   private get _activeDir(): 'up' | 'down' | 'none' {
     return this._held !== 'none' ? this._held : this._dir;
   }
@@ -327,6 +337,7 @@ export class DeskCard extends LitElement {
 
   private _onPreset(p: Preset): void {
     if (this._childLock) return;
+    this._dragValue = null; // the preset replaces the bar target
     fireEntity(this._hass, p.entity);
   }
 
@@ -348,7 +359,8 @@ export class DeskCard extends LitElement {
 
   private _startMove(dir: 'up' | 'down'): void {
     if (this._childLock) return;
-    this._held = dir; // latch the highlight; cleared by stop (or release in hold mode)
+    this._held = dir; // latch the highlight; see _held for when it is cleared
+    this._dragValue = null; // the manual move replaces the bar target
     moveCover(this._hass, this._config!.cover_entity, dir);
   }
 
@@ -358,6 +370,7 @@ export class DeskCard extends LitElement {
 
   private _stop(): void {
     this._held = 'none';
+    this._dragValue = null; // halted short of the bar target
     moveCover(this._hass, this._config!.cover_entity, 'stop');
   }
 
@@ -388,7 +401,7 @@ export class DeskCard extends LitElement {
   private _onBarUp = (): void => {
     if (!this._dragging) return;
     this._dragging = false;
-    // Commit the target; _dragValue stays as the preview until the desk arrives.
+    // Commit the target; _dragValue stays as the preview until the desk arrives or stops.
     if (this._dragValue !== null) setNumber(this._hass, this._config!.set_height_entity!, this._dragValue);
   };
 
